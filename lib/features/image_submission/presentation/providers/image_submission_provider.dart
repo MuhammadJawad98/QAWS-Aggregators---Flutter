@@ -36,17 +36,19 @@ class ImageSubmissionProvider extends ChangeNotifier {
   );
   SubmissionPhase _phase = SubmissionPhase.idle;
   String? _errorMessage;
+  String _notes = '';
 
   List<OrderImage> get slots => List.unmodifiable(_slots);
   SubmissionPhase get phase => _phase;
   String? get errorMessage => _errorMessage;
+  String get notes => _notes;
   int get uploadedCount => _slots.where((slot) => slot.isReady).length;
   bool get canAddSlot => _slots.length < AppConstants.maxImageCount;
   bool get canSubmit =>
       uploadedCount >= AppConstants.minImageCount &&
       uploadedCount <= AppConstants.maxImageCount &&
       _phase != SubmissionPhase.submitting;
-  bool get hasUnsavedImages => uploadedCount > 0;
+  bool get hasUnsavedImages => uploadedCount > 0 || _notes.trim().isNotEmpty;
   bool get isSubmitting => _phase == SubmissionPhase.submitting;
 
   String get progressLabel {
@@ -58,6 +60,12 @@ class ImageSubmissionProvider extends ChangeNotifier {
 
   void bindOrder(String orderId) {
     _orderId = orderId;
+  }
+
+  void setNotes(String value) {
+    if (_notes == value) return;
+    _notes = value;
+    notifyListeners();
   }
 
   Future<AppPermissionResult> ensurePermission(ImageSourceType source) {
@@ -91,7 +99,10 @@ class ImageSubmissionProvider extends ChangeNotifier {
         source: source == ImageSourceType.camera
             ? ImageSource.camera
             : ImageSource.gallery,
-        imageQuality: 95,
+        // Capture larger source; ImageService compresses for upload.
+        imageQuality: 100,
+        maxWidth: AppConstants.maxImageWidth.toDouble() * 1.25,
+        maxHeight: AppConstants.maxImageHeight.toDouble() * 1.25,
       );
       if (xFile == null) {
         _slots = _replace(
@@ -161,6 +172,7 @@ class ImageSubmissionProvider extends ChangeNotifier {
         userId: userId,
         orderId: _orderId,
         imagePaths: paths,
+        notes: _notes.trim(),
       );
       _phase = SubmissionPhase.success;
       notifyListeners();

@@ -23,10 +23,20 @@ class ImageSubmissionPage extends StatefulWidget {
 }
 
 class _ImageSubmissionPageState extends State<ImageSubmissionPage> {
+  final _notesController = TextEditingController();
+  final _notesFocus = FocusNode();
+
   @override
   void initState() {
     super.initState();
     context.read<ImageSubmissionProvider>().bindOrder(widget.orderId);
+  }
+
+  @override
+  void dispose() {
+    _notesController.dispose();
+    _notesFocus.dispose();
+    super.dispose();
   }
 
   Future<bool> _confirmLeave() async {
@@ -36,7 +46,7 @@ class _ImageSubmissionPageState extends State<ImageSubmissionPage> {
     return ConfirmationDialog.show(
       context,
       title: 'Discard submission?',
-      message: 'Your uploaded images will be lost.',
+      message: 'Your notes and uploaded images will be lost.',
       confirmLabel: 'Discard',
       cancelLabel: 'Keep editing',
       destructive: true,
@@ -111,13 +121,13 @@ class _ImageSubmissionPageState extends State<ImageSubmissionPage> {
 
   Future<void> _submit() async {
     final provider = context.read<ImageSubmissionProvider>();
+    provider.setNotes(_notesController.text);
     final count = provider.uploadedCount;
     final confirmed = await ConfirmationDialog.show(
       context,
       title: 'Ready to submit',
-      message:
-          '$count images attached\n\nOnce submitted, these images will be attached to the order.',
-      confirmLabel: 'Submit images',
+      message: 'Once submitted, these images will be attached to the order.',
+      confirmLabel: 'Submit',
     );
     if (!confirmed || !mounted) return;
 
@@ -170,6 +180,13 @@ class _ImageSubmissionPageState extends State<ImageSubmissionPage> {
                       AppSpacing.xxl,
                     ),
                     children: [
+                      _NotesField(
+                        controller: _notesController,
+                        focusNode: _notesFocus,
+                        enabled: !provider.isSubmitting,
+                        onChanged: provider.setNotes,
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
                       Text(
                         'Add ${AppConstants.minImageCount}–${AppConstants.maxImageCount} photos',
                         style: context.texts.bodyMedium?.copyWith(
@@ -238,7 +255,7 @@ class _ImageSubmissionPageState extends State<ImageSubmissionPage> {
                     ),
                     child: AppButton(
                       label: provider.canSubmit
-                          ? 'Submit ${provider.uploadedCount} images'
+                          ? 'Submit'
                           : 'Upload at least ${AppConstants.minImageCount} images',
                       onPressed: provider.canSubmit && online ? _submit : null,
                     ),
@@ -257,6 +274,75 @@ class _ImageSubmissionPageState extends State<ImageSubmissionPage> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _NotesField extends StatelessWidget {
+  const _NotesField({
+    required this.controller,
+    required this.focusNode,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final bool enabled;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Notes', style: context.texts.titleSmall),
+        const SizedBox(height: AppSpacing.xs),
+        Container(
+          width: double.infinity,
+          height: 112,
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: AppRadius.borderMd,
+            border: Border.all(color: colors.border),
+          ),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          child: TextField(
+            controller: controller,
+            focusNode: focusNode,
+            enabled: enabled,
+            onChanged: onChanged,
+            maxLines: null,
+            expands: true,
+            textAlignVertical: TextAlignVertical.top,
+            keyboardType: TextInputType.multiline,
+            textInputAction: TextInputAction.newline,
+            textCapitalization: TextCapitalization.sentences,
+            style: context.texts.bodyLarge?.copyWith(
+              color: colors.textPrimary,
+            ),
+            cursorColor: colors.accent,
+            decoration: InputDecoration(
+              isCollapsed: true,
+              filled: true,
+              fillColor: colors.surface,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              disabledBorder: InputBorder.none,
+              hintText: 'Add notes for this order…',
+              hintStyle: context.texts.bodyMedium?.copyWith(
+                color: colors.textTertiary,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

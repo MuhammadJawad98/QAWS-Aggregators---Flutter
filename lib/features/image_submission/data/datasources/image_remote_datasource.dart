@@ -15,6 +15,7 @@ class ImageRemoteDataSource {
     required int userId,
     required int orderId,
     required List<String> imagePaths,
+    String notes = '',
   }) async {
     if (imagePaths.length < AppConstants.minImageCount ||
         imagePaths.length > AppConstants.maxImageCount) {
@@ -29,11 +30,15 @@ class ImageRemoteDataSource {
       images.add({'filename': '${i + 1}.jpg', 'data': base64Encode(bytes)});
     }
 
+    final payload = <String, dynamic>{
+      'user_id': userId,
+      'order_id': orderId,
+      'images': images,
+      'notes': notes.trim(),
+    };
+
     final result = ReconResult(
-      await _client.postJson(
-        ApiEndpoints.uploadImages,
-        data: {'user_id': userId, 'order_id': orderId, 'images': images},
-      ),
+      await _client.postJson(ApiEndpoints.uploadImages, data: payload),
     );
     result.ensureOk();
   }

@@ -24,6 +24,8 @@ class AppTextField extends StatelessWidget {
     this.autocorrect = true,
     this.textCapitalization = TextCapitalization.none,
     this.inputFormatters,
+    this.minLines,
+    this.maxLines = 1,
   });
 
   final TextEditingController controller;
@@ -42,6 +44,8 @@ class AppTextField extends StatelessWidget {
   final bool autocorrect;
   final TextCapitalization textCapitalization;
   final List<TextInputFormatter>? inputFormatters;
+  final int? minLines;
+  final int? maxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -65,10 +69,13 @@ class AppTextField extends StatelessWidget {
           textCapitalization: textCapitalization,
           inputFormatters: inputFormatters,
           autofillHints: autofillHints,
+          minLines: minLines,
+          maxLines: maxLines,
           style: context.texts.bodyLarge,
           cursorColor: colors.accent,
           decoration: InputDecoration(
             hintText: hint,
+            alignLabelWithHint: (maxLines ?? 1) > 1,
             prefixIcon: prefixIcon == null
                 ? null
                 : Icon(prefixIcon, color: colors.textTertiary, size: 22),

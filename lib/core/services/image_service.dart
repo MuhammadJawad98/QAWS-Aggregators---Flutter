@@ -1,6 +1,6 @@
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -23,34 +23,24 @@ class ImageService {
 
     try {
       final bytes = await source.readAsBytes();
-      final decoded = img.decodeImage(bytes);
-      if (decoded == null) {
-        throw const ImageException(
-          message: 'This file is not a supported image.',
+      final result = await compute(
+        _compressForUpload,
+        _CompressRequest(
+          bytes: bytes,
+          maxWidth: AppConstants.maxImageWidth,
+          maxHeight: AppConstants.maxImageHeight,
+          quality: AppConstants.imageQuality,
+          qualityFloor: AppConstants.imageQualityFloor,
+          targetBytes: AppConstants.targetImageSizeBytes,
+          maxBytes: AppConstants.maxImageSizeBytes,
+        ),
+      );
+      if (result.error != null || result.bytes == null) {
+        throw ImageException(
+          message: result.error ?? 'This image could not be processed.',
         );
       }
-
-      var processed = decoded;
-      if (processed.width > AppConstants.maxImageWidth ||
-          processed.height > AppConstants.maxImageHeight) {
-        processed = img.copyResize(
-          processed,
-          width: processed.width >= processed.height
-              ? AppConstants.maxImageWidth
-              : null,
-          height: processed.height > processed.width
-              ? AppConstants.maxImageHeight
-              : null,
-          interpolation: img.Interpolation.linear,
-        );
-      }
-
-      final jpeg = img.encodeJpg(processed, quality: AppConstants.imageQuality);
-      if (jpeg.length > AppConstants.maxImageSizeBytes) {
-        final tighter = img.encodeJpg(processed, quality: 70);
-        return await _writeTemp(tighter, source.path);
-      }
-      return await _writeTemp(jpeg, source.path);
+      return await _writeTemp(result.bytes!);
     } on ImageException {
       rethrow;
     } catch (error) {
@@ -58,12 +48,82 @@ class ImageService {
     }
   }
 
-  Future<File> _writeTemp(List<int> bytes, String originalPath) async {
+  Future<File> _writeTemp(Uint8List bytes) async {
     final dir = await getTemporaryDirectory();
-    final name =
-        'qaws_${DateTime.now().millisecondsSinceEpoch}${p.extension(originalPath).isEmpty ? '.jpg' : '.jpg'}';
+    final name = 'qaws_${DateTime.now().microsecondsSinceEpoch}.jpg';
     final file = File(p.join(dir.path, name));
-    await file.writeAsBytes(Uint8List.fromList(bytes), flush: true);
+    await file.writeAsBytes(bytes, flush: true);
     return file;
+  }
+}
+
+class _CompressRequest {
+  const _CompressRequest({
+    required this.bytes,
+    required this.maxWidth,
+    required this.maxHeight,
+    required this.quality,
+    required this.qualityFloor,
+    required this.targetBytes,
+    required this.maxBytes,
+  });
+
+  final Uint8List bytes;
+  final int maxWidth;
+  final int maxHeight;
+  final int quality;
+  final int qualityFloor;
+  final int targetBytes;
+  final int maxBytes;
+}
+
+class _CompressResult {
+  const _CompressResult({this.bytes, this.error});
+
+  final Uint8List? bytes;
+  final String? error;
+}
+
+/// Runs in a background isolate so picking stays responsive.
+_CompressResult _compressForUpload(_CompressRequest request) {
+  try {
+    final decoded = img.decodeImage(request.bytes);
+    if (decoded == null) {
+      return const _CompressResult(
+        error: 'This file is not a supported image.',
+      );
+    }
+
+    var processed = img.bakeOrientation(decoded);
+
+    if (processed.width > request.maxWidth ||
+        processed.height > request.maxHeight) {
+      final landscape = processed.width >= processed.height;
+      processed = img.copyResize(
+        processed,
+        width: landscape ? request.maxWidth : null,
+        height: landscape ? null : request.maxHeight,
+        interpolation: img.Interpolation.cubic,
+      );
+    }
+
+    var quality = request.quality;
+    var jpeg = img.encodeJpg(processed, quality: quality);
+
+    while (jpeg.length > request.targetBytes &&
+        quality > request.qualityFloor) {
+      quality = (quality - 3).clamp(request.qualityFloor, request.quality);
+      jpeg = img.encodeJpg(processed, quality: quality);
+    }
+
+    if (jpeg.length > request.maxBytes && quality > request.qualityFloor) {
+      jpeg = img.encodeJpg(processed, quality: request.qualityFloor);
+    }
+
+    return _CompressResult(bytes: Uint8List.fromList(jpeg));
+  } catch (_) {
+    return const _CompressResult(
+      error: 'We could not process this image. Please try another one.',
+    );
   }
 }

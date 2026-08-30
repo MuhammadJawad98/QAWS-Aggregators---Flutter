@@ -15,6 +15,7 @@ class ImageRepositoryImpl implements ImageRepository {
     required int userId,
     required String orderId,
     required List<String> imagePaths,
+    String notes = '',
   }) async {
     if (!_connectivity.isOnline) {
       throw const NetworkException();
@@ -24,6 +25,7 @@ class ImageRepositoryImpl implements ImageRepository {
         userId: userId,
         orderId: JsonValues.asInt(orderId),
         imagePaths: imagePaths,
+        notes: notes,
       );
     } on AppException {
       rethrow;
